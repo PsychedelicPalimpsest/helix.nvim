@@ -319,8 +319,110 @@ local function find_nth_pairs_pos(bufnr, text, ch, r, n)
   return open_pos, close_pos
 end
 
+-- Paragraph textobject (mip, map)
+function M.select_paragraph(bufnr, obj_type)
+  local s = state_mod.get_state(bufnr)
+  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  if line_count == 0 then return end
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local new_ranges = {}
+
+  for _, r in ipairs(s.ranges) do
+    local cur = state_mod.range_cursor(bufnr, r)
+    local row = math.min(cur.row, line_count - 1)
+
+    local is_blank = function(r_idx)
+      local l = lines[r_idx + 1]
+      return not l or l:match("^%s*$") ~= nil
+    end
+
+    -- If starting row is blank, search forward for non-blank line, then backward
+    local target_row = row
+    if is_blank(target_row) then
+      local found = false
+      for r_idx = row + 1, line_count - 1 do
+        if not is_blank(r_idx) then
+          target_row = r_idx
+          found = true
+          break
+        end
+      end
+      if not found then
+        for r_idx = row - 1, 0, -1 do
+          if not is_blank(r_idx) then
+            target_row = r_idx
+            found = true
+            break
+          end
+        end
+      end
+    end
+
+    if is_blank(target_row) then
+      table.insert(new_ranges, r)
+    else
+      -- Scan upward to start of paragraph
+      local start_row = target_row
+      while start_row > 0 and not is_blank(start_row - 1) do
+        start_row = start_row - 1
+      end
+
+      -- Scan downward to end of paragraph
+      local end_row = target_row
+      while end_row < line_count - 1 and not is_blank(end_row + 1) do
+        end_row = end_row + 1
+      end
+
+      local start_pos = state_mod.pos_new(start_row, 0)
+      local end_pos = nil
+
+      if obj_type == "inside" then
+        if end_row + 1 < line_count then
+          end_pos = state_mod.pos_new(end_row + 1, 0)
+        else
+          end_pos = state_mod.pos_eof(bufnr)
+        end
+      else
+        -- "around": include trailing blank lines
+        local trailing_end = end_row
+        while trailing_end < line_count - 1 and is_blank(trailing_end + 1) do
+          trailing_end = trailing_end + 1
+        end
+
+        if trailing_end > end_row then
+          if trailing_end + 1 < line_count then
+            end_pos = state_mod.pos_new(trailing_end + 1, 0)
+          else
+            end_pos = state_mod.pos_eof(bufnr)
+          end
+        else
+          -- No trailing blank lines: include leading blank lines
+          local leading_start = start_row
+          while leading_start > 0 and is_blank(leading_start - 1) do
+            leading_start = leading_start - 1
+          end
+          start_pos = state_mod.pos_new(leading_start, 0)
+          if end_row + 1 < line_count then
+            end_pos = state_mod.pos_new(end_row + 1, 0)
+          else
+            end_pos = state_mod.pos_eof(bufnr)
+          end
+        end
+      end
+
+      table.insert(new_ranges, state_mod.range_new(start_pos, end_pos))
+    end
+  end
+
+  s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+end
+
 -- Select textobject inside / around (mi<obj>, ma<obj>)
 function M.select_textobject(bufnr, obj_type, ch)
+  if ch == "p" then
+    M.select_paragraph(bufnr, obj_type)
+    return
+  end
   local s = state_mod.get_state(bufnr)
   local buf_text = movement_mod.get_buffer_text(bufnr)
   local new_ranges = {}

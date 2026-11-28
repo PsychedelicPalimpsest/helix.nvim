@@ -233,3 +233,94 @@ H.describe("Register Isolation and Multiple Selections", function()
     H.assert_eq(s.registers['"'], { "preserve_me" })
   end)
 end)
+
+H.describe("Helix Expanded Features & Textobjects", function()
+  H.it("search count with n/N advances multiple matches", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "a 1", "a 2", "a 3", "a 4", "a 5" })
+    local s = state_mod.get_state(buf)
+
+    search_mod.set_search_pattern(buf, "a", false)
+    s.ranges = { state_mod.range_point(buf, state_mod.pos_new(0, 0)) }
+    s.primary_index = 1
+
+    -- 2n jumps by 2 matches: from match 1 (a 1) -> match 3 (a 3)
+    search_mod.search_next_or_prev(buf, "forward", 2, false)
+    H.assert_eq(state_mod.range_from(s.ranges[1]), state_mod.pos_new(2, 0))
+
+    -- In select mode, 2n adds the next 2 matches to selections
+    search_mod.search_next_or_prev(buf, "forward", 2, true)
+    H.assert_eq(#s.ranges, 3)
+  end)
+
+  H.it("paragraph textobject (mip and map)", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "para 1 line 1", "para 1 line 2", "", "para 2 line 1" })
+    local s = state_mod.get_state(buf)
+
+    -- mip on line 0
+    s.ranges = { state_mod.range_point(buf, state_mod.pos_new(0, 2)) }
+    textobjects_mod.select_textobject(buf, "inside", "p")
+    local txt_inside = state_mod.get_text_range(buf, state_mod.range_from(s.ranges[1]), state_mod.range_to(s.ranges[1]))
+    H.assert_eq(txt_inside, "para 1 line 1\npara 1 line 2\n")
+
+    -- map on line 0 includes trailing blank line
+    textobjects_mod.select_textobject(buf, "around", "p")
+    local txt_around = state_mod.get_text_range(buf, state_mod.range_from(s.ranges[1]), state_mod.range_to(s.ranges[1]))
+    H.assert_eq(txt_around, "para 1 line 1\npara 1 line 2\n\n")
+  end)
+
+  H.it("shell operations: pipe, insert-output (!), append-output (Alt-!)", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "abc def", "123 456" })
+    local s = state_mod.get_state(buf)
+
+    -- Pipe multi-cursor with length change
+    s.ranges = {
+      state_mod.range_new(state_mod.pos_new(0, 0), state_mod.pos_new(0, 3)),
+      state_mod.range_new(state_mod.pos_new(1, 0), state_mod.pos_new(1, 3)),
+    }
+    operators_mod.shell_op(buf, "pipe", "echo -n X_VAL")
+    H.assert_eq(vim.api.nvim_buf_get_lines(buf, 0, -1, false), { "X_VAL def", "X_VAL 456" })
+    -- Selections accurately cover the replaced text
+    H.assert_eq(state_mod.get_text_range(buf, state_mod.range_from(s.ranges[1]), state_mod.range_to(s.ranges[1])), "X_VAL")
+    H.assert_eq(state_mod.get_text_range(buf, state_mod.range_from(s.ranges[2]), state_mod.range_to(s.ranges[2])), "X_VAL")
+
+    -- Insert-output (!) prepends output before selection
+    s.ranges = { state_mod.range_new(state_mod.pos_new(0, 0), state_mod.pos_new(0, 5)) }
+    operators_mod.shell_op(buf, "insert", "echo -n PRE_")
+    H.assert_eq(vim.api.nvim_buf_get_lines(buf, 0, -1, false), { "PRE_X_VAL def", "X_VAL 456" })
+  end)
+
+  H.it("repeat last insert (.) across cursors", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "foo", "bar" })
+    local s = state_mod.get_state(buf)
+
+    -- Simulate inserting "X" with 'i'
+    s.last_insert = { kind = "i", text = "X" }
+    s.ranges = {
+      state_mod.range_point(buf, state_mod.pos_new(0, 0)),
+      state_mod.range_point(buf, state_mod.pos_new(1, 0)),
+    }
+
+    operators_mod.repeat_last_insert(buf, 1)
+    H.assert_eq(vim.api.nvim_buf_get_lines(buf, 0, -1, false), { "Xfoo", "Xbar" })
+  end)
+
+  H.it("syntax selection expand (Alt-o) and shrink (Alt-i)", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "hello world" })
+    local s = state_mod.get_state(buf)
+
+    s.ranges = { state_mod.range_point(buf, state_mod.pos_new(0, 2)) }
+    select_mod.expand_selection(buf)
+    -- Expands to line or enclosing unit
+    H.assert_eq(state_mod.range_from(s.ranges[1]).row, 0)
+    H.assert_eq(state_mod.range_from(s.ranges[1]).col, 0)
+
+    -- Shrinks back
+    select_mod.shrink_selection(buf)
+    H.assert_eq(state_mod.range_from(s.ranges[1]), state_mod.pos_new(0, 2))
+  end)
+end)

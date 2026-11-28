@@ -228,12 +228,91 @@ function M.setup_buffer(bufnr)
   nmap("<M-J>", function() operators_mod.join_selections(bufnr, true) end, "Join selections and select space")
   nmap("<C-a>", function(s, count) operators_mod.increment(bufnr, count) end, "Increment")
   nmap("<C-x>", function(s, count) operators_mod.increment(bufnr, -count) end, "Decrement")
+  nmap(".", function(s, count) operators_mod.repeat_last_insert(bufnr, count) end, "Repeat last insert")
   nmap("|", function()
     local cmd = vim.fn.input({ prompt = "pipe: ", cancelreturn = "__CANCELLED__" })
     if cmd ~= "__CANCELLED__" and #cmd > 0 then
-      operators_mod.shell_pipe(bufnr, cmd)
+      operators_mod.shell_op(bufnr, "pipe", cmd)
     end
   end, "Pipe to shell")
+  nmap("!", function()
+    local cmd = vim.fn.input({ prompt = "insert-output: ", cancelreturn = "__CANCELLED__" })
+    if cmd ~= "__CANCELLED__" and #cmd > 0 then
+      operators_mod.shell_op(bufnr, "insert", cmd)
+    end
+  end, "Insert shell output")
+  nmap("<M-!>", function()
+    local cmd = vim.fn.input({ prompt = "append-output: ", cancelreturn = "__CANCELLED__" })
+    if cmd ~= "__CANCELLED__" and #cmd > 0 then
+      operators_mod.shell_op(bufnr, "append", cmd)
+    end
+  end, "Append shell output")
+  nmap("$", function()
+    local cmd = vim.fn.input({ prompt = "pipe-to: ", cancelreturn = "__CANCELLED__" })
+    if cmd ~= "__CANCELLED__" and #cmd > 0 then
+      operators_mod.shell_op(bufnr, "pipe_to", cmd)
+    end
+  end, "Pipe to shell ignoring output")
+
+  -- Syntax tree expand / shrink
+  nmap("<M-o>", function() select_mod.expand_selection(bufnr) end, "Expand selection")
+  nmap("<M-i>", function() select_mod.shrink_selection(bufnr) end, "Shrink selection")
+
+  -- Scrolling keys
+  local function scroll_cmd(lhs, cmd, desc)
+    track(bufnr, { "n" }, lhs)
+    vim.keymap.set({ "n" }, lhs, function()
+      local s = state_mod.get_state(bufnr)
+      local extend = (s.mode == "select")
+      vim.cmd("normal! " .. cmd)
+      local win = vim.api.nvim_get_current_win()
+      local cur = vim.api.nvim_win_get_cursor(win)
+      local p = state_mod.pos_new(cur[1] - 1, cur[2])
+      local primary = s.ranges[s.primary_index] or s.ranges[1]
+      s.ranges = { state_mod.range_put_cursor(bufnr, primary, p, extend) }
+      s.primary_index = 1
+      render_mod.render(bufnr)
+    end, { buffer = bufnr, silent = true, desc = desc })
+  end
+
+  scroll_cmd("<C-d>", "\x04", "Half page down")
+  scroll_cmd("<C-u>", "\x15", "Half page up")
+  scroll_cmd("<C-f>", "\x06", "Page down")
+  scroll_cmd("<PageDown>", "\x06", "Page down")
+  scroll_cmd("<C-b>", "\x02", "Page up")
+  scroll_cmd("<PageUp>", "\x02", "Page up")
+
+  -- Jumplist
+  track(bufnr, { "n" }, "<C-s>")
+  vim.keymap.set({ "n" }, "<C-s>", function()
+    vim.cmd("normal! m'")
+  end, { buffer = bufnr, silent = true, desc = "Save position to jumplist" })
+
+  local function jump_cmd(lhs, cmd, desc)
+    track(bufnr, { "n" }, lhs)
+    vim.keymap.set({ "n" }, lhs, function()
+      local s = state_mod.get_state(bufnr)
+      vim.cmd("normal! " .. cmd)
+      local win = vim.api.nvim_get_current_win()
+      local cur = vim.api.nvim_win_get_cursor(win)
+      local p = state_mod.pos_new(cur[1] - 1, cur[2])
+      s.ranges = { state_mod.range_point(bufnr, p) }
+      s.primary_index = 1
+      s.mode = "normal"
+      render_mod.render(bufnr)
+    end, { buffer = bufnr, silent = true, desc = desc })
+  end
+
+  jump_cmd("<C-o>", "\x0f", "Jump backward in jumplist")
+  jump_cmd("<C-i>", "\t", "Jump forward in jumplist")
+
+  -- Comment toggle
+  track(bufnr, { "n" }, "<C-c>")
+  vim.keymap.set({ "n" }, "<C-c>", function()
+    pcall(vim.cmd, "normal gcc")
+    local s = state_mod.get_state(bufnr)
+    render_mod.render(bufnr)
+  end, { buffer = bufnr, silent = true, desc = "Toggle line comment" })
 
   -- Search
   nmap("/", function() search_mod.search_prompt(bufnr, "forward") end, "Search forward")

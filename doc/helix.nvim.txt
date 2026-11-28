@@ -35,7 +35,7 @@ and related APIs only).
 lazy.nvim ~
 >lua
   {
-    "helix-vim/helix.nvim",
+    "PsychedelicPalimpsest/helix.nvim",
     config = function()
       require("helix").setup({})
     end,
@@ -44,7 +44,7 @@ lazy.nvim ~
 packer.nvim ~
 >lua
   use {
-    "helix-vim/helix.nvim",
+    "PsychedelicPalimpsest/helix.nvim",
     config = function()
       require("helix").setup({})
     end,
@@ -99,9 +99,12 @@ Motions (select as they move) ~
   f F t T   find/till char           Alt-.           repeat last find
   x         select line (repeat: extend)   X   whole line bounds
   Alt-x     shrink to line bounds    %     whole buffer
-  g ...     goto mode (gh gl gs gg ge)    m ...   match/surround mode
-  z ...     view mode                [/] ...      unimpaired pairs
-  Space ... space mode (y/p, LSP)    / ? n N *     search
+  Ctrl-d/u  half page down/up        Ctrl-f/b  page down/up
+  Ctrl-o/i  jumplist out/in          Ctrl-s    save to jumplist
+  g ...     goto mode (gh gl gs gg ge gt gc gb ga g. gj gk)
+  m ...     match/surround mode (mm ms md mr mi ma for brackets, words, paragraphs)
+  z ...     view mode                [/] ...   unimpaired pairs
+  Space ... space mode (y/p, LSP)    / ? n N * search
 
 Selection handling ~
   v         select mode (motions extend)   Esc   leave select mode
@@ -111,21 +114,26 @@ Selection handling ~
   Alt-( )   rotate selection contents      C / Alt-C   cursor below/above
   s / S / Alt-s   regex select / split / split on newlines
   K / Alt-K keep/drop regex matches   &   align    _   trim
+  Alt-o / Alt-i   expand / shrink syntax tree selection (Treesitter)
 
 Operators ~
   d / Alt-d delete (Alt: no yank)    c / Alt-c change (Alt: no yank)
   y p P     yank / paste after / before     R   replace with yanked
-  r{char}   replace chars            ~ ` Alt-`   case toggle/lower/upper
+  r{char}   replace chars            .   repeat last insert
+  ~ ` Alt-` case toggle/lower/upper  Ctrl-c comment toggle
   i a I A o O   insert/append/open variants (multi-cursor aware)
   J / Alt-J join (Alt: keep the space selected)
-  > <       indent / unindent         |     pipe selections through shell
+  > <       indent / unindent
+  |         pipe selections through shell command
+  ! / Alt-! insert / append shell output
+  $         pipe to shell command ignoring output
   Ctrl-a / Ctrl-x   increment / decrement numbers
   u / U     undo / redo
 
 ==============================================================================
 7. TESTING                                            *helix.nvim-testing*
 
-Headless Lua suite (85 tests): >
+Headless Lua suite (90 tests): >
   nvim --headless -u NONE -c "luafile tests/run_all.lua"
 <
 Differential fuzzer against native Helix 25.07.1 (requires `helix` on PATH): >

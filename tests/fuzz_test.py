@@ -44,6 +44,8 @@ def generate_random_text(rng, min_lines=2, max_lines=4):
         if rng.random() < 0.15:
             line += rng.choice([" ", "  ", "\t"])
         lines.append(line)
+        if rng.random() < 0.15:
+            lines.append("")
     text = "\n".join(lines)
     # Helix writes a final newline; a document without one is still a valid
     # starting point and exercises the end-of-document positions.
@@ -54,7 +56,7 @@ def generate_random_text(rng, min_lines=2, max_lines=4):
 def generate_random_actions(rng, num_actions=6):
     actions = []
     for _ in range(num_actions):
-        choice = rng.randint(1, 30)
+        choice = rng.randint(1, 40)
         if choice == 1:
             # Word motions
             actions.append(rng.choice(["w", "b", "e", "W", "B", "E"]))
@@ -171,6 +173,36 @@ def generate_random_actions(rng, num_actions=6):
         elif choice == 30:
             # Multi-cursor duplicate then operate
             actions.append(rng.choice(["CC", "CCl", "Cd", "Cx", "CCd", "CCC"]))
+        elif choice == 31:
+            # Repeat last insert
+            actions.append(".")
+        elif choice == 32:
+            # Delete / change without yanking
+            actions.append(rng.choice(["\x1bd", "\x1bcNEW\x1b"]))
+        elif choice == 33:
+            # Paragraph textobjects
+            actions.append(rng.choice(["mipd", "mapd", "mip", "map"]))
+        elif choice == 34:
+            # Repeat last insert
+            actions.append(".")
+        elif choice == 35:
+            # Search word and next/prev
+            actions.append(rng.choice(["*n", "*N", "*nd"]))
+        elif choice == 36:
+            # Regex select inside selections
+            actions.append(rng.choice(["s[a-z]+\r", "s[0-9]+\r"]))
+        elif choice == 37:
+            # Regex split
+            actions.append(rng.choice(["S \r", "S-\r"]))
+        elif choice == 38:
+            # Keep / remove regex matches
+            actions.append(rng.choice(["Ka\r", "\x1bKa\r", "Ke\r"]))
+        elif choice == 39:
+            # Forward search with prompt
+            actions.append(rng.choice(["/alpha\r", "/fn\r", "/mut\r"]))
+        elif choice == 40:
+            # Shell pipe
+            actions.append(rng.choice(["|rev\r", "|tr a-z A-Z\r"]))
 
     return actions
 

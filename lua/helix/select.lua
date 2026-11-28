@@ -562,4 +562,66 @@ function M.rotate_selection_contents(bufnr, dir)
   s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, final_ranges, s.primary_index)
 end
 
+-- Syntax tree node selection expand (Alt-o)
+function M.expand_selection(bufnr)
+  local s = state_mod.get_state(bufnr)
+  s.tree_history = s.tree_history or {}
+  local prev_snapshot = {}
+  for _, r in ipairs(s.ranges) do
+    table.insert(prev_snapshot, state_mod.range_clone(r))
+  end
+
+  local new_ranges = {}
+  local has_ts = pcall(function() return vim.treesitter.get_parser(bufnr) end)
+
+  for _, r in ipairs(s.ranges) do
+    local from_pos = state_mod.range_from(r)
+    local to_pos = state_mod.range_to(r)
+    local expanded = nil
+
+    if has_ts then
+      local ok, node = pcall(vim.treesitter.get_node, { bufnr = bufnr, pos = { from_pos.row, from_pos.col } })
+      if ok and node then
+        local curr = node
+        while curr do
+          local sr, sc, er, ec = curr:range()
+          local n_from = state_mod.pos_new(sr, sc)
+          local n_to = state_mod.pos_new(er, ec)
+          if state_mod.pos_cmp(n_from, from_pos) < 0 or state_mod.pos_cmp(n_to, to_pos) > 0 then
+            expanded = state_mod.range_new(n_from, n_to)
+            break
+          end
+          curr = curr:parent()
+        end
+      end
+    end
+
+    if not expanded then
+      -- Fallback: word -> line -> buffer
+      if not state_mod.pos_eq(state_mod.pos_new(from_pos.row, 0), from_pos) or to_pos.row == from_pos.row then
+        local start = state_mod.pos_new(from_pos.row, 0)
+        local finish = state_mod.line_start(bufnr, to_pos.row + 1)
+        expanded = state_mod.range_new(start, finish)
+      else
+        expanded = state_mod.range_new(state_mod.pos_new(0, 0), state_mod.pos_eof(bufnr))
+      end
+    end
+
+    table.insert(new_ranges, expanded or r)
+  end
+
+  table.insert(s.tree_history, prev_snapshot)
+  s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+end
+
+-- Syntax tree node selection shrink (Alt-i)
+function M.shrink_selection(bufnr)
+  local s = state_mod.get_state(bufnr)
+  if s.tree_history and #s.tree_history > 0 then
+    local prev = table.remove(s.tree_history)
+    s.ranges = prev
+    s.primary_index = math.min(s.primary_index or 1, #s.ranges)
+  end
+end
+
 return M

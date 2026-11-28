@@ -91,6 +91,9 @@ Helix treats regex and shell filtering as first-class selection transformers:
 - **`|` (pipe to shell)**: Pipes each selection through a shell filter command and replaces each selection with stdout.
 - **`!` (insert shell output)**: Runs shell command, prepending output before each selection.
 - **`Alt-!` (append shell output)**: Runs shell command, appending output after each selection.
+- **`$` (pipe to shell ignoring output)**: Pipes each selection to a shell command, discarding output and leaving buffer text untouched.
+- **`Alt-o` / `Alt-i` (syntax tree expand / shrink)**: Expands or shrinks selections along the Treesitter AST hierarchy.
+- **`.` (repeat last insert)**: Repeats the last inserted/modified text across all current selections.
 
 ---
 
@@ -128,13 +131,18 @@ Helix features structured sub-modes / layers:
    - `gh`: Line start.
    - `gl`: Line end.
    - `gs`: First non-whitespace char.
+   - `gt` / `gc` / `gb`: Window top / center / bottom.
+   - `ga`: Alternate buffer (`:b#`).
+   - `g.`: Last modification location.
+   - `gj` / `gk`: Move down / up visual display line.
+   - `gw`: Jump labeler (Flash / Leap integration).
    - `g|`: Go to column $n$.
    - `gd` / `gy` / `gr` / `gi`: LSP Go to definition, type, references, implementation.
    - `gn` / `gp`: Next / previous buffer.
 2. **Match Mode (`m`)**:
    - `mm`: Jump to matching bracket/delimiter.
-   - `mi{obj}`: Select inside textobject.
-   - `ma{obj}`: Select around textobject.
+   - `mi{obj}`: Select inside textobject (brackets, quotes, word `w/W`, paragraph `p`).
+   - `ma{obj}`: Select around textobject (brackets, quotes, word `w/W`, paragraph `p`).
    - `ms{char}`: Surround selections with delimiter.
    - `mr{from}{to}`: Replace surrounding delimiter.
    - `md{char}`: Delete surrounding delimiter.
@@ -143,6 +151,10 @@ Helix features structured sub-modes / layers:
    - `zt`: Align line to top.
    - `zb`: Align line to bottom.
    - `zj` / `zk`: Scroll window down / up without moving selection.
+   - `Ctrl-d` / `Ctrl-u`: Scroll half page down / up.
+   - `Ctrl-f` / `Ctrl-b`: Scroll page down / up.
+   - `Ctrl-o` / `Ctrl-i`: Jump list backward / forward.
+   - `Ctrl-s`: Save current position to jump list.
 4. **Space Mode (`<space>`)**:
    - Leader-like menu for pickers, file explorer, LSP symbol pickers, clipboard yank/paste (`space y`, `space p`).
 5. **Unimpaired (`[` and `]`)**:

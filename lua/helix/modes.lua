@@ -54,8 +54,75 @@ function M.handle_goto(bufnr, key, count, extend)
     pcall(vim.lsp.buf.implementation)
   elseif key == "n" then
     pcall(vim.cmd, "bnext")
+    bufnr = vim.api.nvim_get_current_buf()
   elseif key == "p" then
     pcall(vim.cmd, "bprev")
+    bufnr = vim.api.nvim_get_current_buf()
+  elseif key == "t" then
+    local top_line = vim.fn.line("w0")
+    local target = state_mod.pos_new(math.max(0, top_line - 1), 0)
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "c" then
+    local top_line = vim.fn.line("w0")
+    local bot_line = vim.fn.line("w$")
+    local center_line = math.floor((top_line + bot_line) / 2)
+    local target = state_mod.pos_new(math.max(0, center_line - 1), 0)
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "b" then
+    local bot_line = vim.fn.line("w$")
+    local target = state_mod.pos_new(math.max(0, bot_line - 1), 0)
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "a" then
+    pcall(vim.cmd, "b#")
+    bufnr = vim.api.nvim_get_current_buf()
+  elseif key == "." then
+    pcall(vim.cmd, "normal! `.")
+    local win = vim.api.nvim_get_current_win()
+    local cur = vim.api.nvim_win_get_cursor(win)
+    local target = state_mod.pos_new(cur[1] - 1, cur[2])
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "j" then
+    vim.cmd("normal! gj")
+    local win = vim.api.nvim_get_current_win()
+    local cur = vim.api.nvim_win_get_cursor(win)
+    local target = state_mod.pos_new(cur[1] - 1, cur[2])
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "k" then
+    vim.cmd("normal! gk")
+    local win = vim.api.nvim_get_current_win()
+    local cur = vim.api.nvim_win_get_cursor(win)
+    local target = state_mod.pos_new(cur[1] - 1, cur[2])
+    local new_ranges = {}
+    for _, r in ipairs(s.ranges) do
+      table.insert(new_ranges, state_mod.range_put_cursor(bufnr, r, target, extend))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif key == "w" then
+    if pcall(require, "flash") then
+      pcall(require("flash").jump)
+    elseif pcall(require, "leap") then
+      pcall(require("leap").leap, { target_windows = { vim.api.nvim_get_current_win() } })
+    end
   end
   render_mod.render(bufnr)
 end

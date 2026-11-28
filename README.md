@@ -25,16 +25,22 @@ this gets you most of the way there.
 lazy.nvim:
 
 ```lua
-{ "helix-vim/helix.nvim", config = function() require("helix").setup({}) end }
+{ "PsychedelicPalimpsest/helix.nvim", config = function() require("helix").setup({}) end }
 ```
 
 packer.nvim:
 
 ```lua
-use { "helix-vim/helix.nvim", config = function() require("helix").setup({}) end }
+use { "PsychedelicPalimpsest/helix.nvim", config = function() require("helix").setup({}) end }
 ```
 
 Manual, no plugin manager:
+
+```bash
+git clone https://github.com/PsychedelicPalimpsest/helix.nvim ~/.local/share/nvim/site/pack/plugins/start/helix.nvim
+```
+
+or via `runtimepath`:
 
 ```lua
 vim.opt.runtimepath:prepend("~/src/helix.nvim")
@@ -81,6 +87,10 @@ Motions:
 | `x` | select line, repeat to extend downward |
 | `X` / Alt-`x` | whole line bounds / shrink to them |
 | `%` | whole buffer |
+| Ctrl-`d` / Ctrl-`u` | scroll half page down / up |
+| Ctrl-`f` / Ctrl-`b` | scroll page down / up |
+| Ctrl-`o` / Ctrl-`i` | jump list backward / forward |
+| Ctrl-`s` | save current position to jump list |
 
 Selections:
 
@@ -95,6 +105,7 @@ Selections:
 | `s` / `S` / Alt-`s` | regex select / split / split on newlines |
 | `K` / Alt-`K` | keep / drop regex matches |
 | `&` / `_` | align / trim whitespace |
+| Alt-`o` / Alt-`i` | expand / shrink syntax tree selection (Treesitter) |
 
 Operators:
 
@@ -105,18 +116,22 @@ Operators:
 | `y` / `p` / `P` | yank / paste after / before |
 | `R` | replace with yanked text |
 | `r{char}` | replace chars |
+| `.` | repeat last insert / change across selections |
 | `~` / `` ` `` / Alt-`` ` `` | toggle / lower / upper case |
 | `i a I A o O` | insert / append / line ends / open lines |
 | `J` / Alt-`J` | join (Alt: keep the space selected) |
 | `> <` | indent / unindent |
-| `\|` | pipe selections through a shell command |
+| `\|` | pipe selections through shell command |
+| `!` / Alt-`!` | insert / append shell output |
+| `$` | pipe selections to shell ignoring output |
+| Ctrl-`c` | toggle line comment |
 | Ctrl-`a` / Ctrl-`x` | increment / decrement numbers |
 | `u` / `U` | undo / redo |
 
-Prefix modes — `g` goto (`gh gl gs gg ge`, `gd gy gr gi` via LSP),
-`m` match/surround (`mm`, `ms`/`md`/`mr`, `mi`/`ma`), `[`/`]` unimpaired
-(`[p ]p`, `[d ]d`, blank lines), `z` view, `Space` space mode, `/` search
-(`n N *`).
+Prefix modes — `g` goto (`gh gl gs gg ge`, `gt gc gb ga g. gj gk`, `gd gy gr gi` via LSP),
+`m` match/surround (`mm`, `ms`/`md`/`mr`, `mi`/`ma` for brackets, quotes, word `w/W`, and paragraph `p`),
+`[`/`]` unimpaired (`[p ]p`, `[d ]d`, blank lines), `z` view, `Space` space mode, `/` search
+(`n N * Alt-*`).
 
 ## Helix vs Vim
 

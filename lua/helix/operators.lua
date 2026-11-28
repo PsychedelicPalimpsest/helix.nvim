@@ -98,11 +98,13 @@ function M.change_selection(bufnr, yank, reg)
   M.delete_selection(bufnr, yank, reg)
   if only_whole_lines then
     insert_mod.open_above_selections(bufnr)
+    s.last_insert_kind = "c"
   else
     insert_mod.enter_insert(bufnr, "i")
     -- `change` keeps `insert`'s cursor placement but collapses to a single
     -- forward cursor on exit, so drop the selection mapping `i` would apply.
     s.insert_meta = nil
+    s.last_insert_kind = "c"
   end
 end
 
@@ -802,20 +804,258 @@ function M.increment(bufnr, delta)
   s.submode = nil
 end
 
--- Shell piping (|)
-function M.shell_pipe(bufnr, cmd)
+-- Shell operations (|, !, Alt-!, $)
+function M.shell_op(bufnr, kind, cmd)
   if not cmd or #cmd == 0 then return end
   local s = state_mod.get_state(bufnr)
-  for _, r in ipairs(s.ranges) do
-    local text = state_mod.get_text_range(bufnr, state_mod.range_from(r), state_mod.range_to(r))
-    local out = vim.fn.system(cmd, text)
-    -- Trim trailing newline added by command output if text didn't have one
-    if text:sub(-1) ~= "\n" and out:sub(-1) == "\n" then
-      out = out:sub(1, -2)
+
+  local reps = {}
+  for i, r in ipairs(s.ranges) do
+    local from_pos = state_mod.range_from(r)
+    local to_pos = state_mod.range_to(r)
+    local text = state_mod.get_text_range(bufnr, from_pos, to_pos)
+    local from_off = state_mod.pos_to_offset(bufnr, from_pos)
+    local to_off = state_mod.pos_to_offset(bufnr, to_pos)
+
+    if kind == "pipe_to" then
+      pcall(vim.fn.system, cmd, text)
+    else
+      local out = vim.fn.system(cmd, text)
+      if text:sub(-1) ~= "\n" and out:sub(-1) == "\n" then
+        out = out:sub(1, -2)
+      end
+
+      if kind == "pipe" then
+        table.insert(reps, {
+          idx = i,
+          from_off = from_off,
+          to_off = to_off,
+          text = out,
+        })
+      elseif kind == "insert" then
+        table.insert(reps, {
+          idx = i,
+          from_off = from_off,
+          to_off = from_off,
+          text = out,
+        })
+      elseif kind == "append" then
+        table.insert(reps, {
+          idx = i,
+          from_off = to_off,
+          to_off = to_off,
+          text = out,
+        })
+      end
     end
-    local rep_lines = vim.split(out, "\n", { plain = true })
-    state_mod.replace_range(bufnr, state_mod.range_from(r), state_mod.range_to(r), rep_lines)
   end
+
+  if kind == "pipe_to" or #reps == 0 then return end
+
+  table.sort(reps, function(a, b) return a.from_off < b.from_off end)
+  local text = state_mod.get_text(bufnr)
+  local pieces = {}
+  local cursor = 0
+  local out_len = 0
+  for _, rep in ipairs(reps) do
+    local kept = string.sub(text, cursor + 1, rep.from_off)
+    table.insert(pieces, kept)
+    out_len = out_len + #kept
+    rep.new_from = out_len
+    table.insert(pieces, rep.text)
+    out_len = out_len + #rep.text
+    rep.new_to = out_len
+    cursor = rep.to_off
+  end
+  table.insert(pieces, string.sub(text, cursor + 1))
+  state_mod.set_text(bufnr, table.concat(pieces))
+
+  -- Update selections to span newly inserted/replaced output
+  local new_ranges = {}
+  for _, rep in ipairs(reps) do
+    local start = state_mod.offset_to_pos(bufnr, rep.new_from)
+    local finish = state_mod.offset_to_pos(bufnr, rep.new_to)
+    new_ranges[rep.idx] = state_mod.range_min_width(bufnr, state_mod.range_new(start, finish))
+  end
+  for i = 1, #s.ranges do
+    new_ranges[i] = new_ranges[i] or s.ranges[i]
+  end
+
+  s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  s.mode = "normal"
+  s.submode = nil
+end
+
+-- Shell piping (|) - compatibility wrapper
+function M.shell_pipe(bufnr, cmd)
+  M.shell_op(bufnr, "pipe", cmd)
+end
+
+-- Repeat last insert (.)
+function M.repeat_last_insert(bufnr, count)
+  count = count or 1
+  local s = state_mod.get_state(bufnr)
+  if not s.last_insert or not s.last_insert.text or #s.last_insert.text == 0 then
+    return
+  end
+
+  local inserted_text = string.rep(s.last_insert.text, count)
+  local kind = s.last_insert.kind
+
+  if kind == "c" then
+    -- Change: replace current selections with inserted text
+    local reps = {}
+    for i, r in ipairs(s.ranges) do
+      local from_off = state_mod.pos_to_offset(bufnr, state_mod.range_from(r))
+      local to_off = state_mod.pos_to_offset(bufnr, state_mod.range_to(r))
+      table.insert(reps, {
+        idx = i,
+        from_off = from_off,
+        to_off = to_off,
+        text = inserted_text,
+      })
+    end
+    table.sort(reps, function(a, b) return a.from_off < b.from_off end)
+    local text = state_mod.get_text(bufnr)
+    local pieces = {}
+    local cursor = 0
+    local out_len = 0
+    for _, rep in ipairs(reps) do
+      local kept = string.sub(text, cursor + 1, rep.from_off)
+      table.insert(pieces, kept)
+      out_len = out_len + #kept
+      rep.new_from = out_len
+      table.insert(pieces, rep.text)
+      out_len = out_len + #rep.text
+      cursor = rep.to_off
+    end
+    table.insert(pieces, string.sub(text, cursor + 1))
+    state_mod.set_text(bufnr, table.concat(pieces))
+
+    local new_ranges = {}
+    for _, rep in ipairs(reps) do
+      local p = state_mod.offset_to_pos(bufnr, rep.new_from + #rep.text)
+      new_ranges[rep.idx] = state_mod.range_point(bufnr, p)
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif kind == "a" or kind == "A" then
+    -- Append after selection
+    local reps = {}
+    for i, r in ipairs(s.ranges) do
+      local target_pos
+      if kind == "A" then
+        local cur = state_mod.range_cursor(bufnr, r)
+        local lines = vim.api.nvim_buf_get_lines(bufnr, cur.row, cur.row + 1, false)
+        target_pos = state_mod.pos_new(cur.row, #(lines[1] or ""))
+      else
+        target_pos = state_mod.range_to(r)
+      end
+      local off = state_mod.pos_to_offset(bufnr, target_pos)
+      table.insert(reps, { idx = i, from_off = off, to_off = off, text = inserted_text })
+    end
+    table.sort(reps, function(a, b) return a.from_off < b.from_off end)
+    local text = state_mod.get_text(bufnr)
+    local pieces = {}
+    local cursor = 0
+    local out_len = 0
+    for _, rep in ipairs(reps) do
+      local kept = string.sub(text, cursor + 1, rep.from_off)
+      table.insert(pieces, kept)
+      out_len = out_len + #kept
+      rep.new_from = out_len
+      table.insert(pieces, rep.text)
+      out_len = out_len + #rep.text
+      cursor = rep.to_off
+    end
+    table.insert(pieces, string.sub(text, cursor + 1))
+    state_mod.set_text(bufnr, table.concat(pieces))
+
+    local new_ranges = {}
+    for _, rep in ipairs(reps) do
+      local p = state_mod.offset_to_pos(bufnr, rep.new_from + #rep.text)
+      new_ranges[rep.idx] = state_mod.range_point(bufnr, p)
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  elseif kind == "o" or kind == "O" then
+    -- Open below or above
+    local entries = {}
+    for i, r in ipairs(s.ranges) do
+      local ref
+      if kind == "O" then
+        ref = state_mod.range_from(r)
+      else
+        ref = state_mod.prev_grapheme_pos(bufnr, state_mod.range_to(r))
+      end
+      local line_count = vim.api.nvim_buf_line_count(bufnr)
+      table.insert(entries, { idx = i, row = math.min(ref.row, line_count) })
+    end
+    table.sort(entries, function(a, b)
+      if a.row ~= b.row then return a.row < b.row end
+      return a.idx < b.idx
+    end)
+
+    local target_positions = {}
+    local offset = 0
+    for _, entry in ipairs(entries) do
+      local ref_row = entry.row + offset
+      local indent = indent_mod.indent_for_newline(bufnr, ref_row)
+      local target_row = (kind == "o") and (ref_row + 1) or ref_row
+      local new_line = indent .. inserted_text
+      vim.api.nvim_buf_set_lines(bufnr, target_row, target_row, false, { new_line })
+      target_positions[entry.idx] = state_mod.pos_new(target_row, #new_line)
+      offset = offset + 1
+    end
+
+    local new_ranges = {}
+    for i = 1, #s.ranges do
+      local p = target_positions[i] or state_mod.pos_new(0, 0)
+      table.insert(new_ranges, state_mod.range_point(bufnr, p))
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  else
+    -- Insert before selection (i, I, or default)
+    local reps = {}
+    for i, r in ipairs(s.ranges) do
+      local target_pos
+      if kind == "I" then
+        local cur = state_mod.range_cursor(bufnr, r)
+        local lines = vim.api.nvim_buf_get_lines(bufnr, cur.row, cur.row + 1, false)
+        local line = lines[1] or ""
+        local first_non_ws = line:find("%S")
+        target_pos = state_mod.pos_new(cur.row, first_non_ws and (first_non_ws - 1) or 0)
+      else
+        target_pos = state_mod.range_from(r)
+      end
+      local off = state_mod.pos_to_offset(bufnr, target_pos)
+      table.insert(reps, { idx = i, from_off = off, to_off = off, text = inserted_text })
+    end
+    table.sort(reps, function(a, b) return a.from_off < b.from_off end)
+    local text = state_mod.get_text(bufnr)
+    local pieces = {}
+    local cursor = 0
+    local out_len = 0
+    for _, rep in ipairs(reps) do
+      local kept = string.sub(text, cursor + 1, rep.from_off)
+      table.insert(pieces, kept)
+      out_len = out_len + #kept
+      rep.new_from = out_len
+      table.insert(pieces, rep.text)
+      out_len = out_len + #rep.text
+      cursor = rep.to_off
+    end
+    table.insert(pieces, string.sub(text, cursor + 1))
+    state_mod.set_text(bufnr, table.concat(pieces))
+
+    local new_ranges = {}
+    for _, rep in ipairs(reps) do
+      local p = state_mod.offset_to_pos(bufnr, rep.new_from + #rep.text)
+      new_ranges[rep.idx] = state_mod.range_point(bufnr, p)
+    end
+    s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
+  end
+
+  s.mode = "normal"
+  s.submode = nil
 end
 
 return M

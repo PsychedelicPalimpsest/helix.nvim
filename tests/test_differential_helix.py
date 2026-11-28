@@ -5,11 +5,27 @@ import time
 import tempfile
 import sys
 
+def split_actions(key_sequence):
+    if isinstance(key_sequence, list):
+        return key_sequence
+    actions = []
+    i = 0
+    while i < len(key_sequence):
+        if key_sequence[i] == "\x1b":
+            actions.append("\x1b")
+            i += 1
+        else:
+            actions.append(key_sequence[i])
+            i += 1
+    return actions
+
 def run_helix(initial_text, key_sequence):
     f = tempfile.NamedTemporaryFile("w", delete=False)
     f.write(initial_text)
     f.flush()
     f.close()
+
+    actions = split_actions(key_sequence)
 
     pid, fd = pty.fork()
     if pid == 0:
@@ -17,7 +33,10 @@ def run_helix(initial_text, key_sequence):
         os.execlp("helix", "helix", "--config", "/dev/null", f.name)
     else:
         time.sleep(0.3)
-        os.write(fd, key_sequence.encode("utf-8"))
+        for a in actions:
+            os.write(fd, a.encode("utf-8"))
+            if a == "\x1b":
+                time.sleep(0.08)
         # Give the editor time to see a trailing Esc as Esc instead of as the
         # prefix of an Alt-<key> chord with the ':' that starts the save command.
         time.sleep(0.12)
@@ -37,6 +56,8 @@ def run_nvim(initial_text, key_sequence):
     f.flush()
     f.close()
 
+    actions = split_actions(key_sequence)
+
     pid, fd = pty.fork()
     if pid == 0:
         repo_dir = "/home/mitch/Documents/helix-vim"
@@ -48,7 +69,10 @@ def run_nvim(initial_text, key_sequence):
         )
     else:
         time.sleep(0.3)
-        os.write(fd, key_sequence.encode("utf-8"))
+        for a in actions:
+            os.write(fd, a.encode("utf-8"))
+            if a == "\x1b":
+                time.sleep(0.08)
         # Same Esc-timeout allowance as in run_helix.
         time.sleep(0.12)
         os.write(fd, b":w\r:q\r")
@@ -76,6 +100,11 @@ def main():
         ("Surround with pair (wms()", "hello world\n", "wms("),
         ("Surround delete (wms(md()", "hello world\n", "wms(md("),
         ("Surround replace (wms(mr({)", "hello world\n", "wms(mr({"),
+        ("Paragraph inside delete (mipd)", "para 1\npara 2\n\npara 3\n", "mipd"),
+        ("Paragraph around delete (mapd)", "para 1\npara 2\n\npara 3\n", "mapd"),
+        ("Repeat last insert (.)", "foo\nbar\n", "iX\x1bj."),
+        ("Goto window top (jgt)", "line 1\nline 2\nline 3\n", "jgtd"),
+        ("Search count motion (2nd)", "a 1\na 2\na 3\na 4\na 5\n", "/a\r2nd"),
     ]
 
     print("\033[1;34m=== Differential Testing: Native Helix vs helix.nvim ===\033[0m")

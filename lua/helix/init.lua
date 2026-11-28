@@ -100,6 +100,12 @@ function M.setup(opts)
         M.enable(args.buf)
       end,
     })
+    vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
+      group = group,
+      callback = function(args)
+        M.disable(args.buf)
+      end,
+    })
   end
 end
 

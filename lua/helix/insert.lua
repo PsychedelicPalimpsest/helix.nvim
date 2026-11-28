@@ -15,6 +15,9 @@ function M.enter_insert(bufnr, kind)
   local line_count = vim.api.nvim_buf_line_count(bufnr)
   local new_ranges = {}
 
+  s.last_insert_kind = kind
+  s.programmatic_inserted = nil
+
   -- Helix keeps the selection through `i` / `a` and maps it over the typed
   -- text when insert mode ends: `i` shifts the whole selection past the
   -- insertion, `a` keeps the anchor and lets the head follow the typed text.
@@ -188,6 +191,8 @@ function M.enter_insert(bufnr, kind)
 
   s.ranges = new_ranges
   s.insert_meta = meta
+  local prim_start = s.ranges[s.primary_index] or s.ranges[1]
+  s.insert_start_pos = prim_start and state_mod.pos_clone(state_mod.range_cursor(bufnr, prim_start)) or nil
   M.begin_insert(bufnr)
 end
 
@@ -456,6 +461,27 @@ function M.exit_insert(bufnr)
     end
   end
 
+  if s.last_insert_kind then
+    local txt = s.programmatic_inserted
+    if not txt and primary_pos and s.insert_start_pos then
+      if primary_pos.row == s.insert_start_pos.row and primary_pos.col >= s.insert_start_pos.col then
+        local lines = vim.api.nvim_buf_get_lines(bufnr, primary_pos.row, primary_pos.row + 1, false)
+        local line = lines[1] or ""
+        txt = line:sub(s.insert_start_pos.col + 1, primary_pos.col)
+      else
+        local from = state_mod.pos_min(s.insert_start_pos, primary_pos)
+        local to = state_mod.pos_max(s.insert_start_pos, primary_pos)
+        txt = state_mod.get_text_range(bufnr, from, to)
+      end
+    end
+    if txt and #txt > 0 then
+      s.last_insert = { kind = s.last_insert_kind, text = txt }
+    end
+    s.last_insert_kind = nil
+    s.insert_start_pos = nil
+    s.programmatic_inserted = nil
+  end
+
   s.ranges, s.primary_index = state_mod.normalize_selection(bufnr, new_ranges, s.primary_index)
   render_mod.render(bufnr, win)
 end
@@ -463,6 +489,7 @@ end
 -- Programmatic insert for tests and macro replay
 function M.insert_char(bufnr, char)
   local s = state_mod.get_state(bufnr)
+  s.programmatic_inserted = (s.programmatic_inserted or "") .. char
   s.programmatic_inserting = true
   -- Sort descending
   local sorted = {}
@@ -489,6 +516,9 @@ end
 
 function M.delete_char_backward(bufnr)
   local s = state_mod.get_state(bufnr)
+  if s.programmatic_inserted and #s.programmatic_inserted > 0 then
+    s.programmatic_inserted = s.programmatic_inserted:sub(1, -2)
+  end
   s.programmatic_inserting = true
   local sorted = {}
   for i, r in ipairs(s.ranges) do
